@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -12,10 +11,7 @@ import 'login/widgets/auth_primary_button.dart';
 class LoginPage extends StatefulWidget {
   final ValueChanged<bool>? onSwitchTab;
 
-  const LoginPage({
-    super.key,
-    this.onSwitchTab,
-  });
+  const LoginPage({super.key, this.onSwitchTab});
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -24,6 +20,22 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
+  String? _emailError;
+  String? _passwordError;
+  String? _credentialError;
+
+  void _clearErrors() {
+    if (_emailError == null &&
+        _passwordError == null &&
+        _credentialError == null) {
+      return;
+    }
+    setState(() {
+      _emailError = null;
+      _passwordError = null;
+      _credentialError = null;
+    });
+  }
 
   @override
   void dispose() {
@@ -35,41 +47,58 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> _handleLogin() async {
     final auth = context.read<AuthProvider>();
 
-    if (emailController.text.trim().isEmpty ||
-        passwordController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Email dan password wajib diisi'),
-        ),
-      );
+    final email = emailController.text.trim();
+    final password = passwordController.text;
+
+    setState(() {
+      _emailError = null;
+      _passwordError = null;
+      _credentialError = null;
+    });
+
+    final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+    String? emailError;
+    if (email.isEmpty) {
+      emailError = 'Email wajib diisi';
+    } else if (!emailRegex.hasMatch(email)) {
+      emailError = 'Format email tidak valid. Contoh: nama@gmail.com';
+    }
+
+    final passwordError = password.isEmpty ? 'Kata sandi wajib diisi' : null;
+
+    if (emailError != null || passwordError != null) {
+      setState(() {
+        _emailError = emailError;
+        _passwordError = passwordError;
+      });
       return;
     }
 
-    final success = await auth.login(
-      email: emailController.text.trim(),
-      password: passwordController.text,
-    );
+    final success = await auth.login(email: email, password: password);
 
     if (!mounted) return;
 
     if (success) {
-      if (auth.user?.role == 'mitra') {
-        Navigator.of(context).pushNamedAndRemoveUntil(
-          '/merchant',
-          (route) => false,
-        );
-      } else {
-        Navigator.of(context).pushNamedAndRemoveUntil(
-          '/home',
-          (route) => false,
-        );
-      }
-    } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Login gagal'),
+        SnackBar(
+          content: const Text('Login berhasil'),
+          backgroundColor: const Color(0xFF166534),
+          behavior: SnackBarBehavior.floating,
         ),
       );
+
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      if (!mounted) return;
+
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        auth.user?.role == 'mitra' ? '/merchant' : '/home',
+        (route) => false,
+      );
+    } else {
+      setState(() {
+        _credentialError = 'Email dan kata sandi anda salah';
+      });
     }
   }
 
@@ -116,17 +145,26 @@ class _LoginPageState extends State<LoginPage> {
                           hint: 'nama@gmail.com',
                           icon: Icons.email,
                           controller: emailController,
+                          isError:
+                              _emailError != null || _credentialError != null,
+                          errorText: _emailError,
+                          onChanged: (_) => _clearErrors(),
                         ),
                         const SizedBox(height: 16),
                         AuthPasswordField(
                           hint: 'Password',
                           controller: passwordController,
+                          isError:
+                              _passwordError != null ||
+                              _credentialError != null,
+                          errorText: _credentialError ?? _passwordError,
+                          onChanged: (_) => _clearErrors(),
                         ),
+
                         const SizedBox(height: 20),
                         AuthPrimaryButton(
                           text: auth.isLoading ? 'Loading...' : 'Masuk',
-                          onPressed:
-                              auth.isLoading ? () {} : _handleLogin,
+                          onPressed: auth.isLoading ? () {} : _handleLogin,
                         ),
                       ],
                     ),

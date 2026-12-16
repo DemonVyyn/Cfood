@@ -5,12 +5,9 @@ import 'package:provider/provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/surplus_categories.dart';
 import '../../../providers/food_provider.dart';
-import '../home/widgets/surplus_food_card.dart';
 
 class AllCategoriesPage extends StatelessWidget {
-  final SurplusCategory? selected;
-
-  const AllCategoriesPage({super.key, this.selected});
+  const AllCategoriesPage({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -22,7 +19,7 @@ class AllCategoriesPage extends StatelessWidget {
         elevation: 0,
         centerTitle: true,
         title: Text(
-          selected != null ? selected!.label : 'Kategori Surplus',
+          'Kategori Surplus',
           style: GoogleFonts.plusJakartaSans(
             fontSize: 18,
             fontWeight: FontWeight.w700,
@@ -30,9 +27,7 @@ class AllCategoriesPage extends StatelessWidget {
           ),
         ),
       ),
-      body: selected != null
-          ? _CategoryFoodList(category: selected!)
-          : const _CategoryGrid(),
+      body: const _CategoryGrid(),
     );
   }
 }
@@ -56,12 +51,8 @@ class _CategoryGrid extends StatelessWidget {
 
         return GestureDetector(
           onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => AllCategoriesPage(selected: category),
-              ),
-            );
+            context.read<FoodProvider>().setCategory(category.label);
+            Navigator.of(context).pop();
           },
           child: Container(
             decoration: BoxDecoration(
@@ -113,49 +104,6 @@ class _CategoryGrid extends StatelessWidget {
             ),
           ),
         );
-      },
-    );
-  }
-}
-
-class _CategoryFoodList extends StatelessWidget {
-  final SurplusCategory category;
-
-  const _CategoryFoodList({required this.category});
-
-  @override
-  Widget build(BuildContext context) {
-    final provider = context.watch<FoodProvider>();
-    final keyword = category.label.toLowerCase();
-    final foods = provider.foods
-        .where((f) =>
-            f.stok > 0 &&
-            !f.isExpired &&
-            f.namaToko.toLowerCase().contains(keyword))
-        .toList();
-
-    if (foods.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            'Belum ada surplus untuk kategori "${category.label}".',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 14,
-              color: Colors.grey.shade600,
-            ),
-          ),
-        ),
-      );
-    }
-
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: foods.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
-        return SurplusFoodCard(food: foods[index]);
       },
     );
   }

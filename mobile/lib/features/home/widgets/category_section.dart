@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../data/surplus_categories.dart';
+import '../../../providers/food_provider.dart';
 import '../../category/all_categories_page.dart';
 
 class CategorySection extends StatelessWidget {
@@ -13,6 +15,8 @@ class CategorySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final selectedCategory =
+        context.watch<FoodProvider>().selectedCategory;
     final categories =
         surplusCategories.take(_visibleCount).toList();
 
@@ -39,7 +43,7 @@ class CategorySection extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => AllCategoriesPage(),
+                      builder: (_) => const AllCategoriesPage(),
                     ),
                   );
                 },
@@ -59,8 +63,7 @@ class CategorySection extends StatelessWidget {
 
         const SizedBox(height: 10),
 
-        // Baris kategori: lebar tiap item merata & responsif,
-        // jarak antar-item konsisten (setara spaceBetween).
+        // Baris kategori: lebar tiap item merata & responsif.
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
@@ -69,8 +72,18 @@ class CategorySection extends StatelessWidget {
               for (int i = 0; i < categories.length; i++) ...[
                 if (i > 0) const SizedBox(width: 8),
                 Expanded(
-                  child:
-                      _CategoryItem(category: categories[i]),
+                  child: _CategoryItem(
+                    category: categories[i],
+                    isActive:
+                        selectedCategory == categories[i].label,
+                    onTap: () {
+                      context.read<FoodProvider>().setCategory(
+                            selectedCategory == categories[i].label
+                                ? 'Semua'
+                                : categories[i].label,
+                          );
+                    },
+                  ),
                 ),
               ],
             ],
@@ -83,59 +96,70 @@ class CategorySection extends StatelessWidget {
 
 class _CategoryItem extends StatelessWidget {
   final SurplusCategory category;
+  final bool isActive;
+  final VoidCallback onTap;
 
-  const _CategoryItem({required this.category});
+  const _CategoryItem({
+    required this.category,
+    required this.isActive,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => AllCategoriesPage(selected: category),
-          ),
-        );
-      },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            height: 64,
-            decoration: BoxDecoration(
-              color: AppColors.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: AppColors.outlineVariant
-                    .withValues(alpha: 0.30),
+    final activeColor = AppColors.primary;
+    final idleColor = AppColors.primaryContainer;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              height: 64,
+              decoration: BoxDecoration(
+                color: isActive
+                    ? AppColors.primaryFixed
+                    : AppColors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isActive
+                      ? AppColors.primaryContainer
+                      : AppColors.outlineVariant
+                          .withValues(alpha: 0.30),
+                  width: isActive ? 1.5 : 1,
+                ),
+              ),
+              child: Icon(
+                category.icon,
+                size: 30,
+                color: isActive ? activeColor : idleColor,
               ),
             ),
-            child: Icon(
-              category.icon,
-              size: 30,
-              color: AppColors.primaryContainer,
-            ),
-          ),
 
-          const SizedBox(height: 6),
+            const SizedBox(height: 6),
 
-          // Label ikut mengecil kalau layar sempit,
-          // jadi tidak pernah terpotong.
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              category.label,
-              maxLines: 2,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 12,
-                height: 1.2,
-                fontWeight: FontWeight.w500,
-                color: AppColors.onSurface,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                category.label,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  height: 1.2,
+                  fontWeight:
+                      isActive ? FontWeight.w700 : FontWeight.w500,
+                  color: isActive ? activeColor : AppColors.onSurface,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
