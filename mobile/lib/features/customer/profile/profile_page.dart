@@ -6,7 +6,6 @@ import 'package:provider/provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/profile_photo_provider.dart';
-import '../../customer/order_history/order_history_page.dart';
 import 'change_password_page.dart';
 import 'change_profile_photo_page.dart';
 import 'edit_profile_page.dart';
@@ -16,16 +15,20 @@ import 'widgets/profile_menu_group.dart';
 
 /// Halaman "Profil Saya" (desain Stitch: Mealio Eco Surplus).
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key});
+  final VoidCallback? onOrdersTap;
+
+  const ProfilePage({
+    super.key,
+    this.onOrdersTap,
+  });
 
   @override
-  State<ProfilePage> createState() =>
-      _ProfilePageState();
+  State<ProfilePage> createState() => _ProfilePageState();
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  /// Buka halaman ganti foto profil (hasilnya disimpan di
-  /// ProfilePhotoProvider supaya avatar di home ikut berubah).
+  /// Buka halaman ganti foto profil.
+  /// Hasil foto disimpan di ProfilePhotoProvider.
   Future<void> _changePhoto() async {
     final photoProvider = context.read<ProfilePhotoProvider>();
 
@@ -38,6 +41,8 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
 
+    if (!mounted) return;
+
     if (result is XFile) {
       await photoProvider.setPhoto(result);
     }
@@ -47,7 +52,6 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.surface,
-
       body: SafeArea(
         child: Column(
           children: [
@@ -95,7 +99,7 @@ class _ProfilePageState extends State<ProfilePage> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                 children: [
-                  // 1. Ringkasan profil (ketuk foto → ganti foto profil)
+                  // 1. Ringkasan profil
                   ProfileHeader(
                     onTap: _changePhoto,
                   ),
@@ -110,15 +114,13 @@ class _ProfilePageState extends State<ProfilePage> {
                         icon: Icons.person,
                         title: 'Edit Profil',
                         subtitle: 'Nama, email, no HP',
-                        onTap: () =>
-                            _openEditProfile(context),
+                        onTap: () => _openEditProfile(context),
                       ),
                       ProfileMenuGroupItem(
                         icon: Icons.lock,
                         title: 'Keamanan Akun',
                         subtitle: 'Ubah Kata Sandi',
-                        onTap: () =>
-                            _openChangePassword(context),
+                        onTap: () => _openChangePassword(context),
                       ),
                     ],
                   ),
@@ -133,7 +135,9 @@ class _ProfilePageState extends State<ProfilePage> {
                         icon: Icons.receipt_long,
                         title: 'Pesanan Saya',
                         subtitle: 'Riwayat & Pesanan Berjalan',
-                        onTap: () => _openOrders(context),
+                        onTap: () {
+                          widget.onOrdersTap?.call();
+                        },
                       ),
                     ],
                   ),
@@ -154,8 +158,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         icon: Icons.info,
                         iconColor: AppColors.onSurfaceVariant,
                         title: 'Tentang CFood',
-                        onTap: () =>
-                            showCFoodAboutDialog(context),
+                        onTap: () => showCFoodAboutDialog(context),
                       ),
                       ProfileMenuGroupItem(
                         icon: Icons.policy,
@@ -212,7 +215,9 @@ class _ProfilePageState extends State<ProfilePage> {
         child: Container(
           width: 40,
           height: 40,
-          decoration: const BoxDecoration(shape: BoxShape.circle),
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+          ),
           child: Icon(
             icon,
             size: 22,
@@ -260,10 +265,8 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  Future<void> _confirmLogout(
-      BuildContext context) async {
-    // Ambil provider SEBELUM async gap agar tidak pakai context
-    // setelah await (aman dari lint use_build_context_synchronously).
+  Future<void> _confirmLogout(BuildContext context) async {
+    // Ambil provider sebelum async gap.
     final auth = context.read<AuthProvider>();
     final photoProvider = context.read<ProfilePhotoProvider>();
 
@@ -326,8 +329,7 @@ class _ProfilePageState extends State<ProfilePage> {
   // ---------- NAVIGASI ----------
 
   void _openEditProfile(BuildContext context) {
-    Navigator.push(
-      context,
+    Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => const EditProfilePage(),
       ),
@@ -335,19 +337,9 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _openChangePassword(BuildContext context) {
-    Navigator.push(
-      context,
+    Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => const ChangePasswordPage(),
-      ),
-    );
-  }
-
-  void _openOrders(BuildContext context) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => const OrderHistoryPage(),
       ),
     );
   }

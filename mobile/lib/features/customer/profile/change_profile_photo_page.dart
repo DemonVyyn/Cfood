@@ -114,7 +114,7 @@ class _ChangeProfilePhotoPageState
           'Foto profil berhasil diperbarui',
           style: GoogleFonts.plusJakartaSans(),
         ),
-        backgroundColor: AppColors.inverseSurface,
+        backgroundColor: const Color.fromARGB(255, 26, 255, 0),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
