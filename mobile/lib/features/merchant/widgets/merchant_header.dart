@@ -5,12 +5,16 @@ class MerchantHeader extends StatelessWidget {
   final String storeName;
   final String location;
   final int notificationCount;
+  final bool isLoadingLocation;
+  final VoidCallback? onRefreshLocation;
 
   const MerchantHeader({
     super.key,
     required this.storeName,
     required this.location,
     this.notificationCount = 0,
+    this.isLoadingLocation = false,
+    this.onRefreshLocation,
   });
 
   static const Color primaryGreen = Color(0xFF14DE32);
@@ -19,6 +23,12 @@ class MerchantHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final locationText = location.trim().isEmpty
+        ? (isLoadingLocation
+            ? 'Mengambil lokasi...'
+            : 'Lokasi tidak tersedia')
+        : location;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -51,7 +61,9 @@ class MerchantHeader extends StatelessWidget {
               size: 28,
             ),
           ),
+
           const SizedBox(width: 12),
+
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -64,7 +76,9 @@ class MerchantHeader extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+
                 const SizedBox(height: 3),
+
                 Text(
                   storeName,
                   maxLines: 1,
@@ -75,7 +89,9 @@ class MerchantHeader extends StatelessWidget {
                     color: textColor,
                   ),
                 ),
+
                 const SizedBox(height: 5),
+
                 Row(
                   children: [
                     const Icon(
@@ -83,12 +99,12 @@ class MerchantHeader extends StatelessWidget {
                       size: 15,
                       color: darkGreen,
                     ),
+
                     const SizedBox(width: 4),
+
                     Expanded(
                       child: Text(
-                        location.isEmpty
-                            ? 'Mengambil lokasi...'
-                            : location,
+                        locationText,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -97,12 +113,37 @@ class MerchantHeader extends StatelessWidget {
                         ),
                       ),
                     ),
+
+                    if (isLoadingLocation)
+                      const SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: darkGreen,
+                        ),
+                      ),
                   ],
                 ),
               ],
             ),
           ),
+
           const SizedBox(width: 4),
+
+          if (onRefreshLocation != null)
+            IconButton(
+              tooltip: 'Perbarui lokasi',
+              onPressed: isLoadingLocation
+                  ? null
+                  : onRefreshLocation,
+              icon: const Icon(
+                Icons.my_location,
+                color: darkGreen,
+                size: 20,
+              ),
+            ),
+
           Stack(
             children: [
               IconButton(
@@ -118,6 +159,7 @@ class MerchantHeader extends StatelessWidget {
                   color: textColor,
                 ),
               ),
+
               if (notificationCount > 0)
                 Positioned(
                   right: 7,
@@ -148,6 +190,7 @@ class MerchantHeader extends StatelessWidget {
                 ),
             ],
           ),
+
           IconButton(
             tooltip: 'Informasi aplikasi',
             onPressed: () {

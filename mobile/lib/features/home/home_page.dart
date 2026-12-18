@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../providers/food_provider.dart';
+import '../../providers/auth_provider.dart';
 import 'widgets/home_header.dart';
 import 'widgets/search_section.dart';
 import 'widgets/category_section.dart';
@@ -47,6 +48,16 @@ class _HomePageState extends State<HomePage> {
           builder: (context, foodProvider, child) {
             final foods = foodProvider.filteredFoods;
 
+            // Mengambil nama pengguna yang sedang login.
+            final loggedInName =
+                context.watch<AuthProvider>().user?.nama;
+
+            final userName =
+                (loggedInName != null &&
+                        loggedInName.trim().isNotEmpty)
+                    ? loggedInName
+                    : 'Pengguna';
+
             return RefreshIndicator(
               color: const Color(0xFF0CB52A),
               onRefresh: foodProvider.loadFoods,
@@ -54,7 +65,12 @@ class _HomePageState extends State<HomePage> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.zero,
                 children: [
-                  HomeHeader(onProfileTap: widget.onProfileTap),
+                  HomeHeader(
+                    userName: userName,
+                    totalFoods: foodProvider.foods.length,
+                    onProfileTap: widget.onProfileTap,
+                  ),
+
                   const SearchSection(),
                   const SizedBox(height: 20),
                   const CategorySection(),
@@ -118,7 +134,8 @@ class _HomePageState extends State<HomePage> {
                   const SizedBox(height: 16),
 
                   // Loading state
-                  if (foodProvider.isLoading && foodProvider.foods.isEmpty)
+                  if (foodProvider.isLoading &&
+                      foodProvider.foods.isEmpty)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 48),
                       child: Center(
@@ -176,7 +193,12 @@ class _HomePageState extends State<HomePage> {
                   else
                     ...foods.map(
                       (food) => Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        padding: const EdgeInsets.fromLTRB(
+                          16,
+                          0,
+                          16,
+                          16,
+                        ),
                         child: SurplusFoodCard(food: food),
                       ),
                     ),
