@@ -1,48 +1,84 @@
 import 'package:flutter/material.dart';
 
 class PickupStatusCard extends StatelessWidget {
-  const PickupStatusCard({super.key});
+  final String status;
+
+  const PickupStatusCard({
+    super.key,
+    required this.status,
+  });
+
+  String get _label {
+    switch (status) {
+      case 'menunggu_pembayaran':
+      case 'menunggu':
+        return 'Menunggu Pembayaran';
+      case 'dibayar':
+        return 'Pembayaran Diterima';
+      case 'diproses':
+        return 'Pesanan Diproses';
+      case 'siap_diambil':
+        return 'Siap Diambil di Outlet';
+      case 'selesai':
+        return 'Sudah Diambil';
+      case 'dibatalkan':
+        return 'Pesanan Dibatalkan';
+      default:
+        return status.isEmpty
+            ? 'Status tidak diketahui'
+            : status.replaceAll('_', ' ');
+    }
+  }
+
+  Color get _color {
+    switch (status) {
+      case 'menunggu_pembayaran':
+      case 'menunggu':
+        return Colors.orange;
+      case 'dibatalkan':
+        return Colors.red;
+      case 'selesai':
+        return Colors.teal;
+      case 'siap_diambil':
+        return Colors.green;
+      default:
+        return Colors.blueGrey;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
-
       decoration: BoxDecoration(
-        color: Colors.green.shade50,
+        color: _color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(16),
       ),
-
       child: Row(
         children: [
           CircleAvatar(
-            backgroundColor: Colors.green.shade700,
+            backgroundColor: _color,
             child: const Icon(
               Icons.store,
               color: Colors.white,
             ),
           ),
-
           const SizedBox(width: 12),
-
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment:
                   CrossAxisAlignment.start,
               children: [
-                Text(
-                  "STATUS PESANAN",
-                  style: TextStyle(
-                    fontSize: 11,
-                  ),
+                const Text(
+                  'STATUS PESANAN',
+                  style: TextStyle(fontSize: 11),
                 ),
-
-                SizedBox(height: 4),
-
+                const SizedBox(height: 4),
                 Text(
-                  "Siap Diambil di Outlet",
+                  _label,
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
+                    color: _color,
                   ),
                 ),
               ],

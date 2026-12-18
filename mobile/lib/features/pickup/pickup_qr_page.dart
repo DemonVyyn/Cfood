@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import '../../../models/food_model.dart';
@@ -21,8 +20,28 @@ class PickupQrPage extends StatelessWidget {
     required this.quantity,
   });
 
+  Map<String, dynamic>? get _mitra {
+    final raw = order['mitra'];
+    if (raw is Map) {
+      return Map<String, dynamic>.from(raw);
+    }
+    return null;
+  }
+
+  DateTime? _parseDate(dynamic value) {
+    if (value == null) return null;
+    return DateTime.tryParse(value.toString());
+  }
+
   @override
   Widget build(BuildContext context) {
+    final mitra = _mitra;
+    final status =
+        order['order_status']?.toString() ?? '';
+    final pickupTime =
+        _parseDate(order['waktu_pengambilan']);
+    final createdAt = _parseDate(order['created_at']);
+
     return Scaffold(
       backgroundColor: const Color(0xffF7F8FA),
       appBar: AppBar(
@@ -32,15 +51,27 @@ class PickupQrPage extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            const PickupStatusCard(),
+            PickupStatusCard(status: status),
             const SizedBox(height: 16),
             QrCodeCard(
-              pickupCode: order['kode_pengambilan']?.toString() ?? '',
+              pickupCode:
+                  order['kode_pengambilan']?.toString() ??
+                  '',
             ),
             const SizedBox(height: 16),
-            const PickupScheduleCard(),
+            PickupScheduleCard(
+              pickupTime: pickupTime,
+              createdAt: createdAt,
+            ),
             const SizedBox(height: 16),
-            const MerchantLocationCard(),
+            MerchantLocationCard(
+              storeName: mitra?['nama_toko']?.toString() ??
+                  'Toko',
+              address: mitra?['alamat']?.toString() ??
+                  'Alamat toko belum tersedia.',
+              phone:
+                  mitra?['nomor_telepon']?.toString() ?? '',
+            ),
             const SizedBox(height: 16),
             OrderDetailCard(
               food: food,
