@@ -25,6 +25,51 @@ class _ScanQrPageState extends State<ScanQrPage> {
 
   bool _isProcessing = false;
   bool _isDisposed = false;
+  bool _isSwitchingCamera = false;
+  CameraFacing _desiredFacing = CameraFacing.back;
+
+  Future<void> _switchCamera() async {
+    if (_isSwitchingCamera || _isProcessing || _isDisposed) {
+      return;
+    }
+
+    final nextFacing = _desiredFacing == CameraFacing.back
+        ? CameraFacing.front
+        : CameraFacing.back;
+
+    setState(() => _isSwitchingCamera = true);
+
+    try {
+      try {
+        await _scannerController.stop();
+      } catch (_) {
+        // Kamera belum aktif, lanjut start dengan arah baru.
+      }
+
+      await _scannerController.start(
+        cameraDirection: nextFacing,
+      );
+
+      if (!mounted || _isDisposed) return;
+
+      setState(() => _desiredFacing = nextFacing);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Gagal mengganti kamera. Perangkat mungkin '
+              'hanya memiliki satu kamera.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted && !_isDisposed) {
+        setState(() => _isSwitchingCamera = false);
+      }
+    }
+  }
 
   Future<void> _onDetect(BarcodeCapture capture) async {
     if (_isProcessing || !mounted || _isDisposed) return;
@@ -68,7 +113,9 @@ class _ScanQrPageState extends State<ScanQrPage> {
         });
 
         try {
-          await _scannerController.start();
+          await _scannerController.start(
+            cameraDirection: _desiredFacing,
+          );
         } catch (_) {
           // Kamera mungkin sudah tidak tersedia atau halaman ditutup.
         }
@@ -175,6 +222,74 @@ class _ScanQrPageState extends State<ScanQrPage> {
     );
   }
 
+  Widget _buildScannerPreview() {
+    final scanner = MobileScanner(
+      controller: _scannerController,
+      onDetect: _onDetect,
+      errorBuilder: (context, error) {
+        return Container(
+          color: Colors.black87,
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.no_photography_outlined,
+                size: 48,
+                color: Colors.white,
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Kamera tidak dapat diakses',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                error.errorCode.name,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white70,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Coba tombol ganti kamera di pojok kanan '
+                'atas, atau periksa izin kamera.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    return scanner;
+  }
+
+  Widget _controlButton({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback? onPressed,
+  }) {
+    return IconButton(
+      onPressed: onPressed,
+      tooltip: tooltip,
+      style: IconButton.styleFrom(
+        backgroundColor: Colors.black54,
+        foregroundColor: Colors.white,
+      ),
+      icon: Icon(icon),
+    );
+  }
+
   @override
   void dispose() {
     _isDisposed = true;
@@ -224,75 +339,50 @@ class _ScanQrPageState extends State<ScanQrPage> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      MobileScanner(
-                        controller: _scannerController,
-                        onDetect: _onDetect,
-                        errorBuilder: (context, error) {
-                          return Container(
-                            color: Colors.black87,
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(
-                                  Icons.no_photography_outlined,
-                                  size: 48,
-                                  color: Colors.white,
-                                ),
-                                const SizedBox(height: 16),
-                                const Text(
-                                  'Kamera tidak dapat diakses',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  error.errorCode.name,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: Colors.white70,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                const Text(
-                                  'Periksa izin kamera pada perangkat.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
+                      _buildScannerPreview(),
                       const ScanOverlay(),
                       Positioned(
                         top: 16,
                         right: 16,
-                        child: ValueListenableBuilder(
-                          valueListenable: _scannerController,
-                          builder: (context, state, child) {
-                            return IconButton(
-                              onPressed: () {
-                                _scannerController.toggleTorch();
+                        child: Row(
+                          children: [
+                            _controlButton(
+                              icon: _desiredFacing ==
+                                      CameraFacing.front
+                                  ? Icons.camera_front
+                                  : Icons.camera_rear,
+                              tooltip: _desiredFacing ==
+                                      CameraFacing.front
+                                  ? 'Ganti ke kamera belakang'
+                                  : 'Ganti ke kamera depan',
+                              onPressed: _isSwitchingCamera ||
+                                      _isProcessing
+                                  ? null
+                                  : _switchCamera,
+                            ),
+                            const SizedBox(width: 8),
+                            ValueListenableBuilder(
+                              valueListenable:
+                                  _scannerController,
+                              builder: (context, state, child) {
+                                return _controlButton(
+                                  icon: state.torchState ==
+                                          TorchState.on
+                                      ? Icons.flash_on_rounded
+                                      : Icons.flash_off_rounded,
+                                  tooltip:
+                                      'Nyalakan atau matikan flash',
+                                  onPressed:
+                                      _isSwitchingCamera
+                                          ? null
+                                          : () {
+                                              _scannerController
+                                                  .toggleTorch();
+                                            },
+                                );
                               },
-                              style: IconButton.styleFrom(
-                                backgroundColor: Colors.black54,
-                                foregroundColor: Colors.white,
-                              ),
-                              icon: Icon(
-                                state.torchState == TorchState.on
-                                    ? Icons.flash_on_rounded
-                                    : Icons.flash_off_rounded,
-                              ),
-                              tooltip: 'Nyalakan atau matikan flash',
-                            );
-                          },
+                            ),
+                          ],
                         ),
                       ),
                       if (_isProcessing)
