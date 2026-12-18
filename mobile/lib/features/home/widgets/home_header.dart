@@ -1,6 +1,16 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
+
+import '../../../core/storage/storage_service.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../providers/auth_provider.dart';
+import '../../../providers/profile_photo_provider.dart';
+import '../../../services/notification_service.dart';
 
 class HomeHeader extends StatefulWidget {
   final String userName;
@@ -21,11 +31,50 @@ class HomeHeader extends StatefulWidget {
 class _HomeHeaderState extends State<HomeHeader> {
   String _userLocation = 'Mengambil lokasi...';
   bool _isLoadingLocation = true;
+  bool _hasUnreadNotification = false;
 
   @override
   void initState() {
     super.initState();
     _getUserLocation();
+    _checkNotifications();
+  }
+
+  void _openProfile(BuildContext context) {
+    final callback = widget.onProfileTap;
+    if (callback != null) {
+      callback();
+      return;
+    }
+
+    Navigator.pushNamed(context, '/profile');
+  }
+
+  Future<void> _checkNotifications() async {
+    final token = await StorageService.getToken();
+
+    if (token == null || token.isEmpty || !mounted) return;
+
+    try {
+      final notifications = await NotificationService()
+          .getCustomerNotifications(token);
+
+      if (!mounted) return;
+
+      setState(() {
+        _hasUnreadNotification = notifications
+            .any((notification) => !notification.isRead);
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() => _hasUnreadNotification = false);
+    }
+  }
+
+  Future<void> _openNotifications(BuildContext context) async {
+    await Navigator.pushNamed(context, '/notification');
+    await _checkNotifications();
   }
 
   // Mengambil lokasi asli perangkat.
@@ -134,6 +183,10 @@ class _HomeHeaderState extends State<HomeHeader> {
 
   @override
   Widget build(BuildContext context) {
+    final photo = context.watch<ProfilePhotoProvider>().photo;
+    final photoUrl =
+        context.watch<AuthProvider>().user?.fotoProfilUrl;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         20,
@@ -206,9 +259,32 @@ class _HomeHeaderState extends State<HomeHeader> {
               ),
 
               IconButton(
-                onPressed: () {},
-                icon: const Icon(
-                  Icons.notifications,
+                tooltip: 'Notifikasi',
+                onPressed: () => _openNotifications(context),
+                icon: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    const Icon(
+                      Icons.notifications,
+                    ),
+                    if (_hasUnreadNotification)
+                      Positioned(
+                        right: 0,
+                        top: 0,
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: AppColors.error,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppColors.surface,
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ],
@@ -224,35 +300,114 @@ class _HomeHeaderState extends State<HomeHeader> {
                       CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Halo, ${widget.userName} 🌿',
-                      style: const TextStyle(
-                        fontSize: 34,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xff166534),
+                      'Halo, ${widget.userName}! 🌿',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 22,
+                        height: 28 / 22,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.5,
+                        color: AppColors.primary,
                       ),
                     ),
 
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
 
                     Text(
-                      'Ada ${widget.totalFoods} makanan surplus siap diselamatkan hari ini.',
+                      widget.totalFoods > 0
+                          ? 'Ada ${widget.totalFoods} makanan surplus '
+                              'siap diselamatkan hari ini.'
+                          : 'Belum ada makanan surplus hari ini.',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 14,
+                        height: 20 / 14,
+                        color: AppColors.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
               ),
 
               GestureDetector(
-                onTap: widget.onProfileTap,
-                child: const CircleAvatar(
-                  radius: 24,
-                  child: Icon(
-                    Icons.person,
-                  ),
+                onTap: () => _openProfile(context),
+                behavior: HitTestBehavior.opaque,
+                child: Stack(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.secondaryContainer,
+                          width: 2,
+                        ),
+                      ),
+                      padding: const EdgeInsets.all(2),
+                      child: _buildHomeAvatar(photo, photoUrl),
+                    ),
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        width: 14,
+                        height: 14,
+                        decoration: BoxDecoration(
+                          color: AppColors.secondaryContainer,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.surface,
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  /// Avatar home: URL server → cache lokal → foto default.
+  Widget _buildHomeAvatar(Uint8List? photo, String? photoUrl) {
+    if (photoUrl != null && photoUrl.isNotEmpty) {
+      return CircleAvatar(
+        backgroundColor: AppColors.surfaceContainerHigh,
+        child: ClipOval(
+          child: Image.network(
+            photoUrl,
+            fit: BoxFit.cover,
+            width: double.infinity,
+            height: double.infinity,
+            errorBuilder: (_, _, _) =>
+                _buildLocalHomeAvatar(photo),
+          ),
+        ),
+      );
+    }
+
+    return _buildLocalHomeAvatar(photo);
+  }
+
+  Widget _buildLocalHomeAvatar(Uint8List? photo) {
+    if (photo != null) {
+      return CircleAvatar(
+        backgroundColor: AppColors.surfaceContainerHigh,
+        backgroundImage: MemoryImage(photo),
+      );
+    }
+
+    return const CircleAvatar(
+      backgroundColor: AppColors.surfaceContainerHigh,
+      backgroundImage: NetworkImage(
+        'https://images.unsplash.com/photo-1633332755192-727a05c4013d?w=150&h=150&fit=crop&crop=faces',
       ),
     );
   }
