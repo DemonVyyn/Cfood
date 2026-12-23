@@ -1,8 +1,8 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/auth_provider.dart';
+import 'otp_verification_page.dart';
 import 'register/widgets/auth_logo.dart';
 import 'register/widgets/auth_tab_switch.dart';
 import 'register/widgets/auth_text_field.dart';
@@ -73,10 +73,24 @@ class _RegisterPageState extends State<RegisterPage> {
       return;
     }
 
+    if (selectedRole == 'mitra' &&
+        (namaTokoController.text.trim().isEmpty ||
+            alamatController.text.trim().isEmpty ||
+            nomorTokoController.text.trim().isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Lengkapi informasi toko yang wajib diisi'),
+        ),
+      );
+      return;
+    }
+
+    final email = emailController.text.trim();
+
     final success = await auth.register(
       role: selectedRole,
       nama: namaController.text.trim(),
-      email: emailController.text.trim(),
+      email: email,
       phone: phoneController.text.trim(),
       password: passwordController.text,
       namaToko: namaTokoController.text.trim(),
@@ -87,24 +101,30 @@ class _RegisterPageState extends State<RegisterPage> {
 
     if (!mounted) return;
 
-    final messenger = ScaffoldMessenger.of(context);
-
-    if (success) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Registrasi berhasil. Silakan masuk.'),
-        ),
-      );
-
-      widget.onSwitchTab?.call(true);
-    } else {
-      messenger.showSnackBar(
+    if (!success) {
+      ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             auth.errorMessage ?? 'Registrasi gagal',
           ),
         ),
       );
+      return;
+    }
+
+    final verified = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OTPVerificationPage(
+          email: email,
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+
+    if (verified == true) {
+      widget.onSwitchTab?.call(true);
     }
   }
 
@@ -219,7 +239,6 @@ class _RegisterPageState extends State<RegisterPage> {
                           ),
                         ),
                         const SizedBox(height: 18),
-
                         Row(
                           children: [
                             _buildRoleOption(
@@ -237,7 +256,6 @@ class _RegisterPageState extends State<RegisterPage> {
                             ),
                           ],
                         ),
-
                         const SizedBox(height: 20),
                         AuthTextField(
                           hint: 'Nama lengkap',
@@ -266,7 +284,6 @@ class _RegisterPageState extends State<RegisterPage> {
                           hint: 'Konfirmasi password',
                           controller: confirmController,
                         ),
-
                         if (selectedRole == 'mitra') ...[
                           const SizedBox(height: 22),
                           const Divider(),
@@ -304,7 +321,6 @@ class _RegisterPageState extends State<RegisterPage> {
                             controller: deskripsiTokoController,
                           ),
                         ],
-
                         const SizedBox(height: 24),
                         AuthPrimaryButton(
                           text: auth.isLoading

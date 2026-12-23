@@ -13,8 +13,10 @@ class AuthProvider extends ChangeNotifier {
   UserModel? user;
 
   bool isLoading = false;
-
   String? errorMessage;
+
+  bool needsEmailVerification = false;
+  String? pendingVerificationEmail;
 
   bool get isLoggedIn => user != null;
 
@@ -27,6 +29,8 @@ class AuthProvider extends ChangeNotifier {
     try {
       isLoading = true;
       errorMessage = null;
+      needsEmailVerification = false;
+      pendingVerificationEmail = null;
       notifyListeners();
 
       final response = await _authService.login(
@@ -34,19 +38,19 @@ class AuthProvider extends ChangeNotifier {
         password: password,
       );
 
-      final newUser = UserModel.fromJson(
-        response['user'],
-      );
+      final newUser = UserModel.fromJson(response['user']);
 
-      await StorageService.saveToken(
-        response['token'],
-      );
-
+      await StorageService.saveToken(response['token']);
       await StorageService.saveUser(newUser);
 
       user = newUser;
 
       return true;
+    } on EmailNotVerifiedException catch (e) {
+      needsEmailVerification = true;
+      pendingVerificationEmail = e.email;
+      errorMessage = e.message;
+      return false;
     } catch (e) {
       errorMessage = e.toString();
       return false;
@@ -74,7 +78,7 @@ class AuthProvider extends ChangeNotifier {
       errorMessage = null;
       notifyListeners();
 
-      await _authService.register(
+      final response = await _authService.register(
         role: role,
         nama: nama,
         email: email,
@@ -87,6 +91,74 @@ class AuthProvider extends ChangeNotifier {
         deskripsiToko: deskripsiToko,
       );
 
+      if (response['success'] != true) {
+        errorMessage = response['message']?.toString() ??
+            'Registrasi gagal.';
+        return false;
+      }
+
+      return true;
+    } catch (e) {
+      errorMessage = e.toString();
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  // ---------- VERIFY EMAIL ----------
+
+  Future<bool> verifyEmail({
+    required String email,
+    required String code,
+  }) async {
+    try {
+      isLoading = true;
+      errorMessage = null;
+      notifyListeners();
+
+      final response = await _authService.verifyEmail(
+        email: email,
+        code: code,
+      );
+
+      if (response['success'] != true) {
+        errorMessage = response['message']?.toString() ??
+            'Verifikasi email gagal.';
+        return false;
+      }
+
+      return true;
+    } catch (e) {
+      errorMessage = e.toString();
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  // ---------- RESEND OTP ----------
+
+  Future<bool> resendOtp({
+    required String email,
+  }) async {
+    try {
+      isLoading = true;
+      errorMessage = null;
+      notifyListeners();
+
+      final response = await _authService.resendOtp(
+        email: email,
+      );
+
+      if (response['success'] != true) {
+        errorMessage = response['message']?.toString() ??
+            'Gagal mengirim ulang OTP.';
+        return false;
+      }
+
       return true;
     } catch (e) {
       errorMessage = e.toString();
@@ -98,9 +170,6 @@ class AuthProvider extends ChangeNotifier {
   }
 
   // ---------- CHECK LOGIN ----------
-
-  // Membaca token dan profil dari penyimpanan lokal.
-  // Tidak melakukan request internet atau API.
 
   Future<bool> checkLogin() async {
     try {
@@ -119,7 +188,6 @@ class AuthProvider extends ChangeNotifier {
       }
 
       user = savedUser;
-
       notifyListeners();
 
       unawaited(refreshProfile());
@@ -127,9 +195,7 @@ class AuthProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       debugPrint('CHECK LOGIN ERROR: $e');
-
       user = null;
-
       return false;
     }
   }
@@ -138,7 +204,9 @@ class AuthProvider extends ChangeNotifier {
     final token = await StorageService.getToken();
 
     if (token == null || token.isEmpty) {
-      throw Exception('Sesi login berakhir. Silakan login kembali.');
+      throw Exception(
+        'Sesi login berakhir. Silakan login kembali.',
+      );
     }
 
     return token;
@@ -205,6 +273,8 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  // ---------- UPDATE FOTO ----------
+
   Future<bool> updatePhoto(XFile file) async {
     try {
       isLoading = true;
@@ -236,6 +306,8 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  // ---------- CHANGE PASSWORD ----------
 
   Future<bool> changePassword({
     required String currentPassword,

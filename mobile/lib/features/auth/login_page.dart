@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/auth_provider.dart';
+import 'otp_verification_page.dart';
 import 'login/widgets/auth_logo.dart';
 import 'login/widgets/auth_tab_switch.dart';
 import 'login/widgets/auth_text_field.dart';
@@ -11,7 +12,10 @@ import 'login/widgets/auth_primary_button.dart';
 class LoginPage extends StatefulWidget {
   final ValueChanged<bool>? onSwitchTab;
 
-  const LoginPage({super.key, this.onSwitchTab});
+  const LoginPage({
+    super.key,
+    this.onSwitchTab,
+  });
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -20,6 +24,7 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
+
   String? _emailError;
   String? _passwordError;
   String? _credentialError;
@@ -30,6 +35,7 @@ class _LoginPageState extends State<LoginPage> {
         _credentialError == null) {
       return;
     }
+
     setState(() {
       _emailError = null;
       _passwordError = null;
@@ -59,13 +65,15 @@ class _LoginPageState extends State<LoginPage> {
     final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
     String? emailError;
+
     if (email.isEmpty) {
       emailError = 'Email wajib diisi';
     } else if (!emailRegex.hasMatch(email)) {
       emailError = 'Format email tidak valid. Contoh: nama@gmail.com';
     }
 
-    final passwordError = password.isEmpty ? 'Kata sandi wajib diisi' : null;
+    final passwordError =
+        password.isEmpty ? 'Kata sandi wajib diisi' : null;
 
     if (emailError != null || passwordError != null) {
       setState(() {
@@ -75,29 +83,61 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
-    final success = await auth.login(email: email, password: password);
+    final success = await auth.login(
+      email: email,
+      password: password,
+    );
 
     if (!mounted) return;
 
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Login berhasil'),
-          backgroundColor: const Color(0xFF166534),
+        const SnackBar(
+          content: Text('Login berhasil'),
+          backgroundColor: Color(0xFF166534),
           behavior: SnackBarBehavior.floating,
         ),
       );
 
-      await Future<void>.delayed(const Duration(milliseconds: 900));
+      await Future<void>.delayed(
+        const Duration(milliseconds: 900),
+      );
+
       if (!mounted) return;
 
       Navigator.of(context).pushNamedAndRemoveUntil(
         auth.user?.role == 'mitra' ? '/merchant' : '/home',
         (route) => false,
       );
+    } else if (auth.needsEmailVerification) {
+      final verificationEmail =
+          auth.pendingVerificationEmail ?? email;
+
+      final verified = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => OTPVerificationPage(
+            email: verificationEmail,
+          ),
+        ),
+      );
+
+      if (!mounted) return;
+
+      if (verified == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Email berhasil diverifikasi. Silakan login.',
+            ),
+            backgroundColor: Color(0xFF166534),
+          ),
+        );
+      }
     } else {
       setState(() {
-        _credentialError = 'Email dan kata sandi anda salah';
+        _credentialError =
+            auth.errorMessage ?? 'Email dan kata sandi anda salah';
       });
     }
   }
@@ -145,8 +185,8 @@ class _LoginPageState extends State<LoginPage> {
                           hint: 'nama@gmail.com',
                           icon: Icons.email,
                           controller: emailController,
-                          isError:
-                              _emailError != null || _credentialError != null,
+                          isError: _emailError != null ||
+                              _credentialError != null,
                           errorText: _emailError,
                           onChanged: (_) => _clearErrors(),
                         ),
@@ -154,17 +194,20 @@ class _LoginPageState extends State<LoginPage> {
                         AuthPasswordField(
                           hint: 'Password',
                           controller: passwordController,
-                          isError:
-                              _passwordError != null ||
+                          isError: _passwordError != null ||
                               _credentialError != null,
-                          errorText: _credentialError ?? _passwordError,
+                          errorText:
+                              _credentialError ?? _passwordError,
                           onChanged: (_) => _clearErrors(),
                         ),
-
                         const SizedBox(height: 20),
                         AuthPrimaryButton(
-                          text: auth.isLoading ? 'Loading...' : 'Masuk',
-                          onPressed: auth.isLoading ? () {} : _handleLogin,
+                          text: auth.isLoading
+                              ? 'Loading...'
+                              : 'Masuk',
+                          onPressed: auth.isLoading
+                              ? () {}
+                              : _handleLogin,
                         ),
                       ],
                     ),

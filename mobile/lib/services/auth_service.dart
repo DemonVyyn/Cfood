@@ -3,14 +3,26 @@ import 'package:image_picker/image_picker.dart';
 
 import '../core/network/api_client.dart';
 
+class EmailNotVerifiedException implements Exception {
+  final String email;
+  final String message;
+
+  EmailNotVerifiedException({
+    required this.email,
+    required this.message,
+  });
+
+  @override
+  String toString() => message;
+}
+
 class AuthService {
   Future<Map<String, dynamic>> login({
     required String email,
     required String password,
   }) async {
     try {
-      final response =
-          await ApiClient.dio.post(
+      final response = await ApiClient.dio.post(
         '/login',
         data: {
           'email': email,
@@ -18,78 +30,114 @@ class AuthService {
         },
       );
 
-      return response.data;
+      return Map<String, dynamic>.from(response.data as Map);
     } on DioException catch (e) {
+      final data = e.response?.data;
+
+      if (e.response?.statusCode == 403 &&
+          data is Map &&
+          data['needs_verification'] == true) {
+        throw EmailNotVerifiedException(
+          email: data['email']?.toString() ?? email,
+          message: data['message']?.toString() ??
+              'Email belum diverifikasi.',
+        );
+      }
+
       throw _extractError(e);
     }
   }
 
   Future<Map<String, dynamic>> register({
-  required String role,
-  required String nama,
-  required String email,
-  required String phone,
-  required String password,
-  required String passwordConfirmation,
-  String? namaToko,
-  String? alamat,
-  String? nomorTeleponToko,
-  String? deskripsiToko,
-}) async {
-  try {
-    final response =
-        await ApiClient.dio.post(
-      '/register',
-      data: {
-        'role': role,
-        'nama': nama,
-        'email': email,
-        'phone': phone,
-        'password': password,
-        'password_confirmation':
-            passwordConfirmation,
+    required String role,
+    required String nama,
+    required String email,
+    required String phone,
+    required String password,
+    required String passwordConfirmation,
+    String? namaToko,
+    String? alamat,
+    String? nomorTeleponToko,
+    String? deskripsiToko,
+  }) async {
+    try {
+      final response = await ApiClient.dio.post(
+        '/register',
+        data: {
+          'role': role,
+          'nama': nama,
+          'email': email,
+          'phone': phone,
+          'password': password,
+          'password_confirmation': passwordConfirmation,
+          'nama_toko': namaToko,
+          'alamat': alamat,
+          'nomor_telepon_toko': nomorTeleponToko,
+          'deskripsi_toko': deskripsiToko,
+        },
+      );
 
-        'nama_toko': namaToko,
-        'alamat': alamat,
-        'nomor_telepon_toko':
-            nomorTeleponToko,
-        'deskripsi_toko':
-            deskripsiToko,
-      },
-    );
-
-    return response.data;
-  } on DioException catch (e) {
-    throw _extractError(e);
+      return Map<String, dynamic>.from(response.data as Map);
+    } on DioException catch (e) {
+      throw _extractError(e);
+    }
   }
-}
 
-  Future<Map<String, dynamic>> profile(
-    String token,
-  ) async {
-    final response =
-        await ApiClient.dio.get(
+  Future<Map<String, dynamic>> verifyEmail({
+    required String email,
+    required String code,
+  }) async {
+    try {
+      final response = await ApiClient.dio.post(
+        '/email/verify',
+        data: {
+          'email': email,
+          'code': code,
+        },
+      );
+
+      return Map<String, dynamic>.from(response.data as Map);
+    } on DioException catch (e) {
+      throw _extractError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> resendOtp({
+    required String email,
+  }) async {
+    try {
+      final response = await ApiClient.dio.post(
+        '/email/resend',
+        data: {
+          'email': email,
+        },
+      );
+
+      return Map<String, dynamic>.from(response.data as Map);
+    } on DioException catch (e) {
+      throw _extractError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> profile(String token) async {
+    final response = await ApiClient.dio.get(
       '/profile',
       options: Options(
         headers: {
-          'Authorization':
-              'Bearer $token',
+          'Authorization': 'Bearer $token',
         },
       ),
     );
 
-    return response.data;
+    return Map<String, dynamic>.from(response.data as Map);
   }
 
-  Future<void> logout(
-    String token,
-  ) async {
+  Future<void> logout(String token) async {
     await ApiClient.dio.post(
       '/logout',
       options: Options(
         headers: {
-          'Authorization':
-              'Bearer $token',
+          'Authorization': 'Bearer $token',
         },
       ),
     );
@@ -117,9 +165,7 @@ class AuthService {
         ),
       );
 
-      return Map<String, dynamic>.from(
-        response.data as Map,
-      );
+      return Map<String, dynamic>.from(response.data as Map);
     } on DioException catch (e) {
       throw _extractError(e);
     }
@@ -150,9 +196,7 @@ class AuthService {
         ),
       );
 
-      return Map<String, dynamic>.from(
-        response.data as Map,
-      );
+      return Map<String, dynamic>.from(response.data as Map);
     } on DioException catch (e) {
       throw _extractError(e);
     }
@@ -183,32 +227,25 @@ class AuthService {
     }
   }
 
-  String _extractError(
-    DioException e,
-  ) {
+  String _extractError(DioException e) {
     final data = e.response?.data;
 
-    if (data is Map &&
-        data['errors'] != null) {
-      final errors =
-          data['errors'] as Map;
+    if (data is Map && data['errors'] != null) {
+      final errors = data['errors'] as Map;
 
-      final firstField =
-          errors.values.first;
+      if (errors.isNotEmpty) {
+        final firstField = errors.values.first;
 
-      if (firstField is List &&
-          firstField.isNotEmpty) {
-        return firstField.first
-            .toString();
+        if (firstField is List && firstField.isNotEmpty) {
+          return firstField.first.toString();
+        }
       }
     }
 
-    if (data is Map &&
-        data['message'] != null) {
-      return data['message']
-          .toString();
+    if (data is Map && data['message'] != null) {
+      return data['message'].toString();
     }
 
-    return 'Terjadi kesalahan';
+    return 'Terjadi kesalahan. Periksa koneksi dan coba kembali.';
   }
 }

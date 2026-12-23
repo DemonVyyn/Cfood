@@ -54,6 +54,7 @@ class User extends Authenticatable
     {
         return [
             'last_login' => 'datetime',
+            'email_verified_at' => 'datetime',
         ];
     }
 
