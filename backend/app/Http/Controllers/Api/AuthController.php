@@ -14,6 +14,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use App\Services\EmailOtpService;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
@@ -21,41 +24,138 @@ class AuthController extends Controller
      * Registrasi pengguna.
      * Password di-hash sebelum disimpan ke database.
      */
-    public function register(RegisterRequest $request)
-    {
-        $user = DB::transaction(function () use ($request) {
-            $user = User::create([
-                'nama' => $request->nama,
-                'email' => $request->email,
-                'phone' => $request->phone,
+public function register(RegisterRequest $request)
+{
+    $user = DB::transaction(function () use ($request) {
+        $user = User::create([
+            'nama' => $request->nama,
+            'email' => $request->email,
+            'phone' => $request->phone,
+            'password' => Hash::make($request->password),
+            'role' => $request->role,
+            'status' => 'active',
+        ]);
 
-                // Hashing dan salting otomatis oleh Laravel.
-                'password' => Hash::make($request->password),
-
-                'role' => $request->role,
-                'status' => 'active',
+        if ($request->role === 'mitra') {
+            Mitra::create([
+                'user_id' => $user->id,
+                'nama_toko' => $request->nama_toko,
+                'deskripsi_toko' => $request->deskripsi_toko,
+                'alamat' => $request->alamat,
+                'nomor_telepon' => $request->nomor_telepon_toko,
+                'status_verifikasi' => 'pending',
             ]);
+        }
 
-            if ($request->role === 'mitra') {
-                Mitra::create([
-                    'user_id' => $user->id,
-                    'nama_toko' => $request->nama_toko,
-                    'deskripsi_toko' => $request->deskripsi_toko,
-                    'alamat' => $request->alamat,
-                    'nomor_telepon' => $request->nomor_telepon_toko,
-                    'status_verifikasi' => 'pending',
-                ]);
-            }
+        return $user;
+    });
 
-            return $user;
-        });
+    $otpSent = false;
+
+    try {
+        app(EmailOtpService::class)->send($user);
+        $otpSent = true;
+    } catch (\Throwable $e) {
+        report($e);
+    }
+
+    return response()->json([
+        'success' => true,
+        'message' => $otpSent
+            ? 'Registrasi berhasil. Kode OTP telah dikirim ke email.'
+            : 'Registrasi berhasil, tetapi OTP belum terkirim. Silakan kirim ulang OTP.',
+        'otp_sent' => $otpSent,
+        'email' => $user->email,
+    ], 201);
+}
+
+/**
+ * Memverifikasi email menggunakan kode OTP.
+ */
+public function verifyEmail(Request $request)
+{
+    $validated = $request->validate([
+        'email' => ['required', 'email'],
+        'code' => ['required', 'digits:6'],
+    ]);
+
+    $user = User::where('email', $validated['email'])->first();
+
+    if (!$user) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Email atau kode OTP tidak valid.',
+        ], 422);
+    }
+
+    if ($user->email_verified_at !== null) {
+        return response()->json([
+            'success' => true,
+            'message' => 'Email sudah terverifikasi.',
+        ]);
+    }
+
+    try {
+        app(EmailOtpService::class)->verify(
+            $user,
+            $validated['code']
+        );
 
         return response()->json([
             'success' => true,
-            'message' => 'Registrasi berhasil',
-            'user' => $user,
-        ], 201);
+            'message' => 'Email berhasil diverifikasi. Silakan login.',
+        ]);
+    } catch (\RuntimeException $e) {
+        return response()->json([
+            'success' => false,
+            'message' => $e->getMessage(),
+        ], 422);
+    } catch (\Throwable $e) {
+        report($e);
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Terjadi kesalahan saat memverifikasi email.',
+        ], 500);
     }
+}
+
+public function resendOtp(Request $request)
+{
+    $validated = $request->validate([
+        'email' => ['required', 'email'],
+    ]);
+
+    $user = User::where('email', $validated['email'])->first();
+
+    if (!$user || $user->email_verified_at !== null) {
+        return response()->json([
+            'success' => true,
+            'message' => 'Jika email terdaftar dan belum diverifikasi, kode OTP akan dikirim.',
+        ]);
+    }
+
+    try {
+        app(EmailOtpService::class)->send($user);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Kode OTP berhasil dikirim ulang.',
+        ]);
+    } catch (\RuntimeException $e) {
+        return response()->json([
+            'success' => false,
+            'message' => $e->getMessage(),
+        ], 429);
+    } catch (\Throwable $e) {
+        report($e);
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Email OTP gagal dikirim. Silakan coba kembali.',
+        ], 500);
+    }
+}
 
     /**
      * Login pengguna.
@@ -74,6 +174,15 @@ class AuthController extends Controller
                 'message' => 'Email atau password salah',
             ], 401);
         }
+
+        if ($user->email_verified_at === null) {
+    return response()->json([
+        'success' => false,
+        'message' => 'Email belum diverifikasi. Silakan verifikasi email terlebih dahulu.',
+        'needs_verification' => true,
+        'email' => $user->email,
+    ], 403);
+}
 
         $user->update([
             'last_login' => now(),

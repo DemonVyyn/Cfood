@@ -1,4 +1,3 @@
-
 class MerchantOrderModel {
   final int id;
   final String customerName;

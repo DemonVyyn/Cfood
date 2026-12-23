@@ -5,9 +5,9 @@ import '../core/network/api_client.dart';
 import '../models/notification_model.dart';
 
 class NotificationService {
-  // ============================================================
+  // 
   // MITRA NOTIFICATIONS
-  // ============================================================
+  // 
 
   Future<List<NotificationModel>> getNotifications(
     String token,
