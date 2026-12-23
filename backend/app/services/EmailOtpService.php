@@ -23,126 +23,174 @@ class EmailOtpService
             ->where('user_id', $user->id)
             ->first();
 
-        if ($verification) {
-            $lastSent = $verification->last_sent_at
-                ? Carbon::parse($verification->last_sent_at)
-                : null;
+        $attempts = $verification?->attempts ?? 0;
 
-            if ($lastSent && $lastSent->diffInSeconds($now) < 60) {
+        if ($verification?->locked_until) {
+            $lockedUntil = Carbon::parse($verification->locked_until);
+
+            if ($lockedUntil->isFuture()) {
+                $minutes = max(1, (int) ceil($now->diffInSeconds($lockedUntil) / 60));
+
                 throw new RuntimeException(
-                    'Tunggu 60 detik sebelum meminta OTP kembali.'
+                    "Terlalu banyak percobaan OTP. Coba registrasi kembali dalam {$minutes} menit."
                 );
             }
+        }
 
-            $windowStarted = $verification->resend_window_started_at
-                ? Carbon::parse($verification->resend_window_started_at)
-                : null;
+        if ($attempts >= 5) {
+            $lockedUntil = $now->copy()->addHours(24);
 
-            $resendCount = $verification->resend_count;
+            DB::table('email_verifications')
+                ->where('user_id', $user->id)
+                ->update([
+                    'locked_until' => $lockedUntil,
+                    'updated_at' => $now,
+                ]);
 
-            if (
-                !$windowStarted ||
-                $windowStarted->diffInHours($now) >= 1
-            ) {
-                $resendCount = 0;
-                $windowStarted = $now;
-            }
+            throw new RuntimeException(
+                'Batas percobaan OTP tercapai. Email dikunci selama 24 jam.'
+            );
+        }
 
-            if ($resendCount >= 5) {
-                throw new RuntimeException(
-                    'Batas pengiriman OTP tercapai. Coba kembali satu jam lagi.'
-                );
-            }
+        $lastSent = $verification?->last_sent_at
+            ? Carbon::parse($verification->last_sent_at)
+            : null;
 
-            $resendCount++;
-        } else {
-            $resendCount = 1;
+        if ($lastSent && $lastSent->diffInSeconds($now) < 60) {
+            throw new RuntimeException(
+                'Tunggu 60 detik sebelum meminta OTP kembali.'
+            );
+        }
+
+        $windowStarted = $verification?->resend_window_started_at
+            ? Carbon::parse($verification->resend_window_started_at)
+            : null;
+
+        $resendCount = $verification?->resend_count ?? 0;
+
+        if (!$windowStarted || $windowStarted->diffInHours($now) >= 1) {
+            $resendCount = 0;
             $windowStarted = $now;
         }
 
-        $code = (string) random_int(100000, 999999);
+        if ($resendCount >= 5) {
+            throw new RuntimeException(
+                'Batas pengiriman OTP tercapai. Coba kembali satu jam lagi.'
+            );
+        }
 
-        Mail::raw(
-            "Kode verifikasi email CFood Anda adalah: {$code}\n\n"
-            . "Kode berlaku selama 5 menit.\n"
-            . "Jangan bagikan kode ini kepada siapa pun.",
-            function ($message) use ($user) {
-                $message
-                    ->to($user->email)
-                    ->subject('Kode Verifikasi Email CFood');
-            }
-        );
+        $resendCount++;
+
+        $code = (string) random_int(100000, 999999);
 
         DB::table('email_verifications')->updateOrInsert(
             ['user_id' => $user->id],
             [
                 'code_hash' => Hash::make($code),
                 'expires_at' => $now->copy()->addMinutes(5),
-                'attempts' => 0,
+                'attempts' => $attempts,
                 'last_sent_at' => $now,
                 'resend_count' => $resendCount,
                 'resend_window_started_at' => $windowStarted,
-                'created_at' => $now,
+                'locked_until' => null,
+                'created_at' => $verification?->created_at ?? $now,
                 'updated_at' => $now,
             ]
         );
+
+        try {
+            Mail::raw(
+                "Kode verifikasi email CFood Anda adalah: {$code}\n\n"
+                . "Kode berlaku selama 5 menit.\n"
+                . "Jangan bagikan kode ini kepada siapa pun.",
+                function ($message) use ($user) {
+                    $message
+                        ->to($user->email)
+                        ->subject('Kode Verifikasi Email CFood');
+                }
+            );
+        } catch (\Throwable $e) {
+            report($e);
+
+            throw new RuntimeException(
+                'Email OTP gagal dikirim. Silakan coba kembali.'
+            );
+        }
     }
 
-    public function verify(User $user, string $code): void
-    {
+
+public function verify(User $user, string $code): void
+{
+    $error = DB::transaction(function () use ($user, $code) {
         $verification = DB::table('email_verifications')
             ->where('user_id', $user->id)
+            ->lockForUpdate()
             ->first();
 
         if (!$verification) {
-            throw new RuntimeException(
-                'Kode OTP tidak ditemukan. Silakan minta kode baru.'
-            );
+            return 'Kode OTP tidak ditemukan. Silakan minta kode baru.';
         }
 
-        if (Carbon::parse($verification->expires_at)->isPast()) {
-            DB::table('email_verifications')
-                ->where('user_id', $user->id)
-                ->delete();
+        if ($verification->locked_until) {
+            $lockedUntil = Carbon::parse($verification->locked_until);
 
-            throw new RuntimeException(
-                'Kode OTP sudah kedaluwarsa. Silakan minta kode baru.'
-            );
+            if ($lockedUntil->isFuture()) {
+                return 'Batas percobaan OTP tercapai. Email dikunci selama 24 jam.';
+            }
         }
 
         if ($verification->attempts >= 5) {
             DB::table('email_verifications')
                 ->where('user_id', $user->id)
-                ->delete();
+                ->update([
+                    'locked_until' => now()->addHours(24),
+                    'updated_at' => now(),
+                ]);
 
-            throw new RuntimeException(
-                'Batas percobaan OTP tercapai. Silakan minta kode baru.'
-            );
+            return 'Batas percobaan OTP tercapai. Email dikunci selama 24 jam.';
+        }
+
+        if (Carbon::parse($verification->expires_at)->isPast()) {
+            return 'Kode OTP sudah kedaluwarsa. Silakan minta kode baru.';
         }
 
         if (!Hash::check($code, $verification->code_hash)) {
             $attempts = $verification->attempts + 1;
 
+            $update = [
+                'attempts' => $attempts,
+                'updated_at' => now(),
+            ];
+
+            if ($attempts >= 5) {
+                $update['locked_until'] = now()->addHours(24);
+            }
+
             DB::table('email_verifications')
                 ->where('user_id', $user->id)
-                ->update([
-                    'attempts' => $attempts,
-                    'updated_at' => now(),
-                ]);
+                ->update($update);
 
-            throw new RuntimeException(
-                'Kode OTP salah. Sisa percobaan: ' . (5 - $attempts)
-            );
+            if ($attempts >= 5) {
+                return 'Kode OTP salah. Batas 5 percobaan tercapai. Email dikunci selama 24 jam.';
+            }
+
+            return 'Kode OTP salah. Sisa percobaan: ' . (5 - $attempts);
         }
 
-        DB::transaction(function () use ($user) {
-            User::whereKey($user->id)->update([
-                'email_verified_at' => now(),
-            ]);
+        User::whereKey($user->id)->update([
+            'email_verified_at' => now(),
+        ]);
 
-            DB::table('email_verifications')
-                ->where('user_id', $user->id)
-                ->delete();
-        });
+        DB::table('email_verifications')
+            ->where('user_id', $user->id)
+            ->delete();
+
+        return null;
+    });
+
+    if ($error !== null) {
+        throw new RuntimeException($error);
     }
+}
+
 }

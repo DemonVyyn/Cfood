@@ -24,32 +24,149 @@ class AuthController extends Controller
      * Registrasi pengguna.
      * Password di-hash sebelum disimpan ke database.
      */
+
 public function register(RegisterRequest $request)
 {
-    $user = DB::transaction(function () use ($request) {
-        $user = User::create([
-            'nama' => $request->nama,
-            'email' => $request->email,
-            'phone' => $request->phone,
-            'password' => Hash::make($request->password),
-            'role' => $request->role,
-            'status' => 'active',
-        ]);
+    $result = DB::transaction(function () use ($request) {
+        $existingUser = User::where('email', $request->email)
+            ->lockForUpdate()
+            ->first();
 
-        if ($request->role === 'mitra') {
-            Mitra::create([
-                'user_id' => $user->id,
-                'nama_toko' => $request->nama_toko,
-                'deskripsi_toko' => $request->deskripsi_toko,
-                'alamat' => $request->alamat,
-                'nomor_telepon' => $request->nomor_telepon_toko,
-                'status_verifikasi' => 'pending',
-            ]);
+        // Email yang sudah terverifikasi tidak boleh digunakan ulang.
+        if ($existingUser && $existingUser->email_verified_at !== null) {
+            return [
+                'error' => 'Email sudah terdaftar dan terverifikasi.',
+                'status' => 422,
+            ];
         }
 
-        return $user;
+        if ($existingUser) {
+            $verification = DB::table('email_verifications')
+                ->where('user_id', $existingUser->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($verification && $verification->locked_until) {
+                $lockedUntil = \Carbon\Carbon::parse(
+                    $verification->locked_until
+                );
+
+                if ($lockedUntil->isFuture()) {
+                    $minutes = max(
+                        1,
+                        (int) ceil(now()->diffInSeconds($lockedUntil) / 60)
+                    );
+
+                    return [
+                        'error' => "Terlalu banyak percobaan OTP. Coba registrasi kembali dalam {$minutes} menit.",
+                        'status' => 429,
+                    ];
+                }
+
+                // Masa penguncian sudah berakhir.
+                // Hapus data mitra dan akun lama yang belum terverifikasi.
+                Mitra::where('user_id', $existingUser->id)->delete();
+                $existingUser->delete();
+
+                $existingUser = null;
+            } elseif ($verification && $verification->attempts >= 5) {
+                // Pengamanan untuk data lama yang belum memiliki locked_until.
+                DB::table('email_verifications')
+                    ->where('user_id', $existingUser->id)
+                    ->update([
+                        'locked_until' => now()->addHours(24),
+                        'updated_at' => now(),
+                    ]);
+
+                return [
+                    'error' => 'Batas percobaan OTP tercapai. Email dikunci selama 24 jam.',
+                    'status' => 429,
+                ];
+            }
+        }
+
+        // Jika akun lama masih bisa digunakan, role tidak boleh berubah.
+        if (
+            $existingUser &&
+            $existingUser->role !== $request->role
+        ) {
+            return [
+                'error' => 'Role tidak dapat diubah saat melanjutkan verifikasi email.',
+                'status' => 422,
+            ];
+        }
+
+        // Pastikan nomor telepon tidak dipakai pengguna lain.
+        $phoneQuery = User::where('phone', $request->phone);
+
+        if ($existingUser) {
+            $phoneQuery->where('id', '!=', $existingUser->id);
+        }
+
+        if ($phoneQuery->exists()) {
+            return [
+                'error' => 'Nomor telepon sudah terdaftar.',
+                'status' => 422,
+            ];
+        }
+
+        if ($existingUser) {
+            // Gunakan akun lama, jangan membuat akun baru.
+            $existingUser->update([
+                'nama' => $request->nama,
+                'phone' => $request->phone,
+                'password' => Hash::make($request->password),
+            ]);
+
+            $user = $existingUser;
+
+            if ($request->role === 'mitra') {
+                Mitra::updateOrCreate(
+                    ['user_id' => $user->id],
+                    [
+                        'nama_toko' => $request->nama_toko,
+                        'deskripsi_toko' => $request->deskripsi_toko,
+                        'alamat' => $request->alamat,
+                        'nomor_telepon' => $request->nomor_telepon_toko,
+                        'status_verifikasi' => 'pending',
+                    ]
+                );
+            }
+        } else {
+            $user = User::create([
+                'nama' => $request->nama,
+                'email' => $request->email,
+                'phone' => $request->phone,
+                'password' => Hash::make($request->password),
+                'role' => $request->role,
+                'status' => 'active',
+            ]);
+
+            if ($request->role === 'mitra') {
+                Mitra::create([
+                    'user_id' => $user->id,
+                    'nama_toko' => $request->nama_toko,
+                    'deskripsi_toko' => $request->deskripsi_toko,
+                    'alamat' => $request->alamat,
+                    'nomor_telepon' => $request->nomor_telepon_toko,
+                    'status_verifikasi' => 'pending',
+                ]);
+            }
+        }
+
+        return [
+            'user' => $user,
+        ];
     });
 
+    if (isset($result['error'])) {
+        return response()->json([
+            'success' => false,
+            'message' => $result['error'],
+        ], $result['status']);
+    }
+
+    $user = $result['user'];
     $otpSent = false;
 
     try {
@@ -63,11 +180,12 @@ public function register(RegisterRequest $request)
         'success' => true,
         'message' => $otpSent
             ? 'Registrasi berhasil. Kode OTP telah dikirim ke email.'
-            : 'Registrasi berhasil, tetapi OTP belum terkirim. Silakan kirim ulang OTP.',
+            : 'Akun belum terverifikasi. OTP belum terkirim. Silakan coba kirim ulang.',
         'otp_sent' => $otpSent,
         'email' => $user->email,
     ], 201);
 }
+
 
 /**
  * Memverifikasi email menggunakan kode OTP.

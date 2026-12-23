@@ -28,13 +28,13 @@ class RegisterRequest extends FormRequest
             'email' => [
                 'required',
                 'email',
-                'unique:users,email',
+                'max:255',
             ],
 
             'phone' => [
                 'required',
                 'string',
-                'unique:users,phone',
+                'max:30',
             ],
 
             'password' => [
@@ -79,10 +79,8 @@ class RegisterRequest extends FormRequest
 
             'email.required' => 'Email wajib diisi',
             'email.email' => 'Format email tidak valid',
-            'email.unique' => 'Email sudah terdaftar',
 
             'phone.required' => 'Nomor telepon wajib diisi',
-            'phone.unique' => 'Nomor telepon sudah terdaftar',
 
             'password.required' => 'Password wajib diisi',
             'password.min' => 'Password minimal 8 karakter',
@@ -90,7 +88,8 @@ class RegisterRequest extends FormRequest
 
             'nama_toko.required_if' => 'Nama toko wajib diisi',
             'alamat.required_if' => 'Alamat toko wajib diisi',
-            'nomor_telepon_toko.required_if' => 'Nomor telepon toko wajib diisi',
+            'nomor_telepon_toko.required_if' =>
+                'Nomor telepon toko wajib diisi',
         ];
     }
 }
