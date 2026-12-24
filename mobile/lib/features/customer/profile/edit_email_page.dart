@@ -16,6 +16,10 @@ class _EditEmailPageState extends State<EditEmailPage> {
   final _formKey = GlobalKey<FormState>();
   final _controller = TextEditingController();
 
+// SAMA dengan register_page.dart: huruf kecil + angka, @gmail.com.
+  static final RegExp _gmailRegex =
+      RegExp(r'^[a-z0-9]+@gmail\.com$');
+
   bool _isSaving = false;
   String _initialValue = '';
 
@@ -249,18 +253,15 @@ class _EditEmailPageState extends State<EditEmailPage> {
                             return 'Email wajib diisi';
                           }
 
-                          final regex = RegExp(
-                            r'^[\w.+-]+@[\w-]+(\.[\w-]+)+$',
-                          );
-
-                          if (!regex.hasMatch(value.trim())) {
-                            return 'Format email tidak valid';
+                          if (!_gmailRegex
+                              .hasMatch(value.trim())) {
+                            return 'Hanya huruf kecil & angka @gmail.com';
                           }
 
                           return null;
                         },
                         decoration: _inputDecoration(
-                          hint: 'nama@email.com',
+                          hint: 'nama@gmail.com',
                           icon: Icons.email,
                         ),
                         style: GoogleFonts.plusJakartaSans(

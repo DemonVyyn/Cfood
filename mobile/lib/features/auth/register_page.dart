@@ -36,9 +36,10 @@ class _RegisterPageState extends State<RegisterPage> {
   final deskripsiTokoController = TextEditingController();
 
   // ===== Aturan format registrasi =====
-  // Email: HANYA huruf kecil + @gmail.com.
-  // Tidak ada angka, titik, underscore, plus, atau huruf kapital.
-  static final RegExp _gmailRegex = RegExp(r'^[a-z]+@gmail\.com$');
+  // Email: huruf kecil + angka, wajib @gmail.com.
+  // Titik, underscore, plus, spasi, dan huruf kapital tetap ditolak.
+  static final RegExp _gmailRegex =
+      RegExp(r'^[a-z0-9]+@gmail\.com$');
 
   // No. HP: "+62" dikunci di prefixText, controller cuma
   // menyimpan TEPAT 11 angka (formatter yang membatasi).
@@ -59,7 +60,7 @@ class _RegisterPageState extends State<RegisterPage> {
     final value = raw.trim();
     if (value.isEmpty) return 'Email wajib diisi';
     if (!_gmailRegex.hasMatch(value)) {
-      return 'Hanya huruf kecil @gmail.com';
+      return 'Hanya huruf kecil & angka @gmail.com';
     }
     return null;
   }

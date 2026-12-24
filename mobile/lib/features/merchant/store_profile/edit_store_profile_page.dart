@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../providers/merchant_provider.dart';
+import '../../../providers/merchant_provider.dart';
+import '../../auth/login/widgets/auth_phone_field.dart';
 
 class EditStoreProfilePage extends StatefulWidget {
   const EditStoreProfilePage({super.key});
@@ -21,6 +22,47 @@ class _EditStoreProfilePageState extends State<EditStoreProfilePage> {
   final _phoneController = TextEditingController();
 
   bool _isSaving = false;
+  String? _phoneError;
+
+  // ===== Aturan SAMA dengan:
+  //   - register_page.dart cabang Mitra (nomor_telepon_toko)
+  //   - edit_phone_page.dart (nomor HP customer)
+  //   - AuthPhoneField (_PhoneFormatter)
+  // +62 dikunci di prefix, controller cuma 11 angka,
+  // payload ke backend selalu "081234567890".
+  static String _digitsOf(String raw) =>
+      AuthPhoneField.digitsOf(raw);
+
+  /// Buang awalan dari nomor toko tersimpan
+  /// (08... / 62... / +62...) supaya cocok dengan isi controller.
+  static String _stripPrefix(String raw) {
+    final digits = _digitsOf(raw);
+    if (digits.startsWith('62')) return digits.substring(2);
+    if (digits.startsWith('0')) return digits.substring(1);
+    return digits;
+  }
+
+  /// Kelompokkan 3/4/4, identik dengan _PhoneFormatter.
+  static String _group(String digits) {
+    final limited = digits.length > 11
+        ? digits.substring(0, 11)
+        : digits;
+    final buffer = StringBuffer();
+    for (var i = 0; i < limited.length; i++) {
+      if (i == 3 || i == 7) buffer.write(' ');
+      buffer.write(limited[i]);
+    }
+    return buffer.toString();
+  }
+
+  String? _validatePhone(String raw) {
+    final digits = _stripPrefix(raw);
+    if (digits.isEmpty) return 'Nomor telepon wajib diisi';
+    if (digits.length != 11) {
+      return 'Format +62 812 3456 7890';
+    }
+    return null;
+  }
 
   @override
   void initState() {
@@ -31,8 +73,10 @@ class _EditStoreProfilePageState extends State<EditStoreProfilePage> {
         profile?.storeName.trim() ?? '';
     _addressController.text =
         profile?.address.trim() ?? '';
+    // Teks awal sudah digrup, karena _PhoneFormatter hanya jalan
+    // saat ada edit, bukan saat controller diisi di initState.
     _phoneController.text =
-        profile?.phone.trim() ?? '';
+        _group(_stripPrefix(profile?.phone.trim() ?? ''));
   }
 
   @override
@@ -47,15 +91,27 @@ class _EditStoreProfilePageState extends State<EditStoreProfilePage> {
     if (_isSaving) return;
     if (!_formKey.currentState!.validate()) return;
 
+    // AuthPhoneField memakai TextField (bukan TextFormField) agar
+    // formatter bisa bekerja, jadi tidak ikut _formKey.validate().
+    // Dicek manual memakai aturan yang sama.
+    final phoneError = _validatePhone(_phoneController.text);
+    if (phoneError != null) {
+      setState(() => _phoneError = phoneError);
+      return;
+    }
+
     final provider = context.read<MerchantProvider>();
     FocusScope.of(context).unfocus();
 
     setState(() => _isSaving = true);
 
+    final digits = _stripPrefix(_phoneController.text);
+
     final success = await provider.updateProfile(
       storeName: _storeNameController.text.trim(),
       address: _addressController.text.trim(),
-      phone: _phoneController.text.trim(),
+      // Format lokal, identik dengan nomor_telepon_toko saat registrasi.
+      phone: '0$digits',
     );
 
     if (!mounted) return;
@@ -202,19 +258,13 @@ class _EditStoreProfilePageState extends State<EditStoreProfilePage> {
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 8),
-                    TextFormField(
+                    AuthPhoneField(
+                      hint: 'Nomor telepon toko',
+                      icon: Icons.phone_outlined,
                       controller: _phoneController,
-                      keyboardType: TextInputType.phone,
-                      decoration: _inputDecoration(
-                        hint: 'Masukkan nomor telepon toko',
-                        icon: Icons.phone_outlined,
-                      ),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Nomor telepon wajib diisi';
-                        }
-                        return null;
-                      },
+                      errorText: _phoneError,
+                      onChanged: (_) =>
+                          setState(() => _phoneError = null),
                     ),
                   ],
                 ),

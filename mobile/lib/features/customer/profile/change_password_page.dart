@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../providers/auth_provider.dart';
+import '../../auth/auth_theme.dart';
 
 class ChangePasswordPage extends StatefulWidget {
   const ChangePasswordPage({super.key});
@@ -20,6 +21,11 @@ class _ChangePasswordPageState
   final _newController = TextEditingController();
   final _confirmController = TextEditingController();
 
+  // SAMA dengan register_page.dart: besar, kecil, angka, min 8.
+  static final RegExp _upper = RegExp(r'[A-Z]');
+  static final RegExp _lower = RegExp(r'[a-z]');
+  static final RegExp _digit = RegExp(r'[0-9]');
+
   bool _obscureCurrent = true;
   bool _obscureNew = true;
   bool _obscureConfirm = true;
@@ -31,6 +37,78 @@ class _ChangePasswordPageState
     _newController.dispose();
     _confirmController.dispose();
     super.dispose();
+  }
+
+  /// 4 step UPDATE SAAT DIKETIK, tinggi tetap 44px supaya
+  /// tidak ada widget muncul/hilang yang bikin form naik-turun.
+  Widget _buildPasswordSteps(String password) {
+    final labels = [
+      'Min. 8 karakter',
+      'Huruf besar (A)',
+      'Huruf kecil (a)',
+      'Angka (1)',
+    ];
+    final oks = [
+      password.length >= 8,
+      _upper.hasMatch(password),
+      _lower.hasMatch(password),
+      _digit.hasMatch(password),
+    ];
+
+    Widget chip(String label, bool ok) {
+      return Expanded(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              ok
+                  ? Icons.check_circle_rounded
+                  : Icons.radio_button_unchecked,
+              size: 14,
+              color: ok
+                  ? AuthTheme.brand
+                  : AuthTheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: AuthTheme.text(
+                  size: 11,
+                  weight: FontWeight.w600,
+                  color: ok
+                      ? AuthTheme.brand
+                      : AuthTheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 44,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Row(
+            children: [
+              chip(labels[0], oks[0]),
+              chip(labels[1], oks[1]),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              chip(labels[2], oks[2]),
+              chip(labels[3], oks[3]),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _save() async {
@@ -145,7 +223,7 @@ class _ChangePasswordPageState
                 const SizedBox(height: 6),
                 _passwordField(
                   controller: _newController,
-                  hint: 'Minimal 8 karakter',
+                  hint: 'Min. 8 karakter, A, a, 1',
                   obscure: _obscureNew,
                   onToggle: () => setState(
                     () => _obscureNew = !_obscureNew,
@@ -158,9 +236,27 @@ class _ChangePasswordPageState
                     if (val.length < 8) {
                       return 'Kata sandi baru minimal 8 karakter';
                     }
+                    if (!_upper.hasMatch(val)) {
+                      return 'Perlu huruf besar (A)';
+                    }
+                    if (!_lower.hasMatch(val)) {
+                      return 'Perlu huruf kecil (a)';
+                    }
+                    if (!_digit.hasMatch(val)) {
+                      return 'Perlu angka (1)';
+                    }
                     return null;
                   },
                 ),
+
+                // ===== STEP PASSWORD: update saat diketik =====
+                const SizedBox(height: 8),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _newController,
+                  builder: (context, value, _) =>
+                      _buildPasswordSteps(value.text),
+                ),
+
                 const SizedBox(height: 16),
                 Text(
                   'Konfirmasi Kata Sandi Baru',

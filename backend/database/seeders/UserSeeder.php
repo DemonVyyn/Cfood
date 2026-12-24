@@ -14,48 +14,59 @@ class UserSeeder extends Seeder
     {
         // CUSTOMER
         User::updateOrCreate(
-            [
-                'email' => 'customer@gmail.com',
-                'phone' => '081111111111',
-            ],
+            ['email' => 'customer@gmail.com'],
             [
                 'nama' => 'Customer Cfood',
+                'phone' => '081111111111',
                 'password' => Hash::make('customer123'),
                 'role' => 'customer',
                 'status' => 'active',
             ]
         );
 
+        // MITRA
         $mitra = User::updateOrCreate(
-            [
-                'email' => 'mitra@gmail.com',
-                'phone' => '082222222222',
-            ],
+            ['email' => 'mitra@gmail.com'],
             [
                 'nama' => 'Mitra CFood',
+                'phone' => '082222222222',
                 'password' => Hash::make('mitra123'),
                 'role' => 'mitra',
                 'status' => 'active',
             ]
         );
 
-        User::updateOrCreate(
+        // WAJIB: role='mitra' saja tidak cukup.
+        // User::mitra() adalah hasOne ke tabel mitra via user_id.
+        Mitra::updateOrCreate(
+            ['user_id' => $mitra->id],
             [
-                'email' => 'admin@gmail.com',
-                'phone' => '083333333333',
-            ],
+                'nama_toko' => 'Mitra CFood',
+                'deskripsi_toko' =>
+                    'Mitra penjual makanan surplus untuk mengurangi food waste.',
+                'alamat' => 'Batam Center',
+                'latitude' => 1.1300000,
+                'longitude' => 104.0500000,
+                'nomor_telepon' => '082222222222',
+                'status_verifikasi' => 'verified',
+            ]
+        );
+
+        // ADMIN
+        User::updateOrCreate(
+            ['email' => 'admin@gmail.com'],
             [
                 'nama' => 'Admin',
+                'phone' => '083333333333',
                 'password' => Hash::make('admin123'),
                 'role' => 'admin',
                 'status' => 'active',
             ]
         );
 
-        // Akun seeder adalah data dummy: tandai sudah terverifikasi
-        // agar tidak masuk alur OTP. Query Builder sengaja dipakai
-        // karena 'email_verified_at' tidak ada di User::$fillable,
-        // sehingga fill() pada updateOrCreate akan membuangnya.
+        // Akun seeder = data dummy, tandai sudah terverifikasi.
+        // Query Builder sengaja dipakai karena 'email_verified_at'
+        // tidak ada di User::$fillable (fill() akan membuangnya).
         DB::table('users')
             ->whereIn('email', [
                 'customer@gmail.com',
