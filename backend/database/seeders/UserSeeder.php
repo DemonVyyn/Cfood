@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\User;
 use App\Models\Mitra;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class UserSeeder extends Seeder
@@ -50,5 +51,17 @@ class UserSeeder extends Seeder
                 'status' => 'active',
             ]
         );
+
+        // Akun seeder adalah data dummy: tandai sudah terverifikasi
+        // agar tidak masuk alur OTP. Query Builder sengaja dipakai
+        // karena 'email_verified_at' tidak ada di User::$fillable,
+        // sehingga fill() pada updateOrCreate akan membuangnya.
+        DB::table('users')
+            ->whereIn('email', [
+                'customer@gmail.com',
+                'mitra@gmail.com',
+                'admin@gmail.com',
+            ])
+            ->update(['email_verified_at' => now()]);
     }
 }

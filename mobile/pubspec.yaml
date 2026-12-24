@@ -11,6 +11,8 @@ dependencies:
   flutter:
     sdk: flutter
 
+  lottie: ^3.8.2
+
   cupertino_icons: ^1.0.8
 
   dio: ^5.11.1
@@ -45,7 +47,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-
+  assets:
+      - assets/lottie/
   # Tambahkan assets aplikasi di sini jika diperlukan.
   # assets:
   #   - assets/images/
