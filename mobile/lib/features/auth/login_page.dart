@@ -3,8 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../../providers/auth_provider.dart';
 import 'otp_verification_page.dart';
-import 'login/widgets/auth_logo.dart';
-import 'login/widgets/auth_tab_switch.dart';
 import 'login/widgets/auth_text_field.dart';
 import 'login/widgets/auth_password_field.dart';
 import 'login/widgets/auth_primary_button.dart';
@@ -146,77 +144,51 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8F8F8),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              children: [
-                const AuthLogo(),
-                const SizedBox(height: 30),
-                Card(
-                  elevation: 2,
-                  color: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        AuthTabSwitch(
-                          isLogin: true,
-                          onTabChanged: widget.onSwitchTab,
-                        ),
-                        const SizedBox(height: 25),
-                        const Text(
-                          'Selamat Datang Kembali',
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF263126),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        AuthTextField(
-                          hint: 'nama@gmail.com',
-                          icon: Icons.email,
-                          controller: emailController,
-                          isError: _emailError != null ||
-                              _credentialError != null,
-                          errorText: _emailError,
-                          onChanged: (_) => _clearErrors(),
-                        ),
-                        const SizedBox(height: 16),
-                        AuthPasswordField(
-                          hint: 'Password',
-                          controller: passwordController,
-                          isError: _passwordError != null ||
-                              _credentialError != null,
-                          errorText:
-                              _credentialError ?? _passwordError,
-                          onChanged: (_) => _clearErrors(),
-                        ),
-                        const SizedBox(height: 20),
-                        AuthPrimaryButton(
-                          text: auth.isLoading
-                              ? 'Loading...'
-                              : 'Masuk',
-                          onPressed: auth.isLoading
-                              ? () {}
-                              : _handleLogin,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Selamat Datang Kembali',
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF263126),
             ),
           ),
-        ),
+          const SizedBox(height: 8),
+          const Text(
+            'Masuk ke akun CFood kamu.',
+            style: TextStyle(
+              color: Colors.black54,
+            ),
+          ),
+          const SizedBox(height: 18),
+          AuthTextField(
+            hint: 'nama@gmail.com',
+            icon: Icons.email,
+            controller: emailController,
+            isError: _emailError != null ||
+                _credentialError != null,
+            errorText: _emailError,
+            onChanged: (_) => _clearErrors(),
+          ),
+          const SizedBox(height: 16),
+          AuthPasswordField(
+            hint: 'Password',
+            controller: passwordController,
+            isError: _passwordError != null ||
+                _credentialError != null,
+            errorText: _credentialError ?? _passwordError,
+            onChanged: (_) => _clearErrors(),
+          ),
+          const SizedBox(height: 20),
+          AuthPrimaryButton(
+            text: auth.isLoading ? 'Loading...' : 'Masuk',
+            onPressed: auth.isLoading ? () {} : _handleLogin,
+          ),
+        ],
       ),
     );
   }
